@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>LAN Sync Pad · 局域网实时同步剪贴板</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-group">
+        <div class="brand-logo" aria-hidden="true">⇄</div>
+        <div>
+          <h1 class="brand-title">局域网同步看板</h1>
+          <div class="presence-wrap" id="presence-wrap">
+            <button
+              type="button"
+              class="status-pill"
+              id="conn-status"
+              data-state="connecting"
+              aria-expanded="false"
+              title="点击查看在线设备明细"
+            >
+              <span class="status-dot"></span>
+              <span id="conn-text">正在连接...</span>
+              <span class="status-caret" aria-hidden="true">▾</span>
+            </button>
+
+            <div class="devices-popover hidden" id="devices-popover" role="region" aria-label="在线设备明细">
+              <div class="devices-popover-header">
+                <span class="devices-popover-title">在线设备列表</span>
+                <span class="devices-popover-hint">多标签页自动合并</span>
+              </div>
+              <ul class="devices-list" id="devices-list"></ul>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="toolbar-actions">
+        <button type="button" class="btn btn-ghost mobile-qr-trigger" id="btn-open-qr" title="查看局域网二维码">
+          <span aria-hidden="true">📱</span>
+          <span>扫码连接</span>
+        </button>
+
+        <div class="toolbar-mode-group" id="toolbar-text-group">
+          <button type="button" class="btn btn-secondary" id="btn-copy-all" title="一键复制所有非空输入框内容">
+            <span aria-hidden="true">📋</span>
+            <span>复制全部</span>
+          </button>
+          <button type="button" class="btn btn-primary" id="btn-add-item">
+            <span aria-hidden="true">＋</span>
+            <span>新增输入框</span>
+          </button>
+        </div>
+
+        <div class="toolbar-mode-group hidden" id="toolbar-files-group">
+          <button type="button" class="btn btn-secondary" id="btn-clear-files" title="清空已上传的全部文件">
+            <span aria-hidden="true">🗑</span>
+            <span>清空全部</span>
+          </button>
+          <button type="button" class="btn btn-primary" id="btn-pick-files">
+            <span aria-hidden="true">＋</span>
+            <span>上传文件</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="layout-container">
+    <section class="pad-section" aria-label="主功能区">
+      <nav class="mode-tabs" role="tablist" aria-label="功能模式切换">
+        <button
+          type="button"
+          role="tab"
+          aria-selected="true"
+          class="mode-tab active"
+          id="tab-btn-text"
+          data-tab="text"
+        >
+          <span>📝 文本同步</span>
+          <span class="tab-count" id="tab-count-text">0</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected="false"
+          class="mode-tab"
+          id="tab-btn-files"
+          data-tab="files"
+        >
+          <span>📁 文件互传</span>
+          <span class="tab-count" id="tab-count-files">0</span>
+          <span class="tab-unread-dot hidden" id="tab-unread-files" title="有新接收的文件"></span>
+        </button>
+      </nav>
+
+      <div id="view-text" role="tabpanel" aria-labelledby="tab-btn-text">
+        <div id="empty-state" class="empty-state hidden">
+          <div class="empty-icon">📝</div>
+          <h2>暂无输入框</h2>
+          <p>点击下方按钮创建一个输入框，PC 与手机内网实时同步展示并支持一键复制。</p>
+          <button type="button" class="btn btn-primary" id="btn-empty-add">＋ 创建第一个输入框</button>
+        </div>
+
+        <div id="cards-list" class="cards-list"></div>
+      </div>
+
+      <div id="view-files" class="hidden" role="tabpanel" aria-labelledby="tab-btn-files">
+        <input type="file" id="file-picker-input" class="hidden" multiple />
+
+        <div class="upload-dropzone" id="upload-dropzone" tabindex="0" role="button" aria-label="点击或拖拽上传文件">
+          <div class="dropzone-icon">☁️</div>
+          <div class="dropzone-title">点击选择文件、拖入任意文件，或按 Ctrl/Cmd + V 粘贴截图</div>
+          <div class="dropzone-subtitle" id="dropzone-limit-hint">支持电脑 ↔ 手机双向互传 · 单文件最高 2GB 流式直传</div>
+        </div>
+
+        <div id="upload-queue" class="upload-queue hidden" aria-label="正在上传列表"></div>
+
+        <div id="files-empty-state" class="empty-state">
+          <div class="empty-icon">📂</div>
+          <h2>暂未上传文件</h2>
+          <p>在电脑或手机上传任意安装包、图片、视频或文档，同一局域网设备即可实时查看、扫码直下或长按存相册。</p>
+        </div>
+
+        <div id="files-list" class="files-list"></div>
+      </div>
+    </section>
+
+    <aside class="qr-sidebar" id="qr-panel" aria-label="手机扫码访问">
+      <div class="qr-card">
+        <div class="qr-card-header">
+          <div>
+            <h2 class="qr-title">📱 手机内网扫码直达</h2>
+            <p class="qr-subtitle">同一 Wi-Fi 下扫码即可实时查看与复制</p>
+          </div>
+          <button type="button" class="btn-icon qr-close-btn" id="btn-close-qr" aria-label="关闭二维码弹窗">✕</button>
+        </div>
+
+        <div class="qr-svg-box" id="qr-svg-container">
+          <div class="qr-loading">加载二维码...</div>
+        </div>
+
+        <div class="lan-url-box">
+          <code id="lan-url-text">http://localhost:3210</code>
+          <button type="button" class="btn btn-sm btn-secondary" id="btn-copy-url">复制链接</button>
+        </div>
+
+        <div class="nic-selector-wrap hidden" id="nic-selector-wrap">
+          <label for="nic-select" class="nic-label">切换网卡地址：</label>
+          <select id="nic-select" class="nic-select"></select>
+        </div>
+
+        <ul class="qr-tips">
+          <li>PC 端输入文字或上传文件，手机端自动同步</li>
+          <li>支持单文件扫码直下、图片预览长按存相册</li>
+        </ul>
+      </div>
+    </aside>
+  </main>
+
+  <div class="qr-backdrop hidden" id="qr-backdrop"></div>
+
+  <div class="cqr-modal-overlay hidden" id="cqr-overlay" role="dialog" aria-modal="true" aria-labelledby="cqr-title">
+    <div class="cqr-modal">
+      <div class="cqr-header">
+        <div>
+          <h2 class="cqr-title" id="cqr-title">内容二维码</h2>
+          <p class="cqr-subtitle">手机扫码即可获取原文或直接打开链接</p>
+        </div>
+        <button type="button" class="btn-icon" id="btn-close-cqr" aria-label="关闭二维码弹窗">✕</button>
+      </div>
+
+      <div class="cqr-body">
+        <div class="cqr-img-box" id="cqr-img-box">
+          <div class="qr-loading" id="cqr-status">正在生成二维码...</div>
+          <img id="cqr-img" class="cqr-img hidden" alt="输入框内容二维码" />
+        </div>
+        <div class="cqr-preview" id="cqr-preview"></div>
+      </div>
+
+      <div class="cqr-actions">
+        <button type="button" class="btn btn-secondary" id="btn-cqr-copy-img">复制图片</button>
+        <button type="button" class="btn btn-secondary" id="btn-cqr-download">下载 PNG</button>
+        <a
+          href="#"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="btn btn-primary cqr-link-btn hidden"
+          id="btn-cqr-open-link"
+        >直接打开链接 ↗</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="global-drop-overlay hidden" id="global-drop-overlay">
+    <div class="global-drop-box">
+      <div class="global-drop-icon">📥</div>
+      <div class="global-drop-title">松开鼠标即可上传到局域网</div>
+      <div class="global-drop-sub">手机与其他内网设备将实时收到文件</div>
+    </div>
+  </div>
+
+  <div class="cqr-modal-overlay hidden" id="img-preview-overlay" role="dialog" aria-modal="true" aria-labelledby="img-preview-title">
+    <div class="img-preview-modal">
+      <div class="cqr-header">
+        <div>
+          <h2 class="cqr-title" id="img-preview-title">图片预览</h2>
+          <p class="cqr-subtitle">📱 iPhone / 手机长按下方图片可直接「存储到照片相册」</p>
+        </div>
+        <button type="button" class="btn-icon" id="btn-close-img-preview" aria-label="关闭图片预览">✕</button>
+      </div>
+      <div class="img-preview-stage">
+        <img id="img-preview-el" class="img-preview-el" alt="高清图片预览" />
+      </div>
+      <div class="cqr-actions">
+        <button type="button" class="btn btn-secondary" id="btn-img-preview-qr">扫码下载</button>
+        <a href="#" class="btn btn-secondary" id="btn-img-preview-download" download>下载原图</a>
+        <button type="button" class="btn btn-primary" id="btn-img-preview-copy">一键复制</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toast-container" aria-live="polite"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
